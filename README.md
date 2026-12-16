@@ -1,5 +1,3 @@
-# vancouver-crime-app
-
 # Before, During and After COVID: Eight Years of Crime in Vancouver
 
 **Name:** Mirian Auqui

@@ -1,0 +1,7 @@
+streamlit
+pandas
+boto3
+matplotlib
+seaborn
+numpy
+altair

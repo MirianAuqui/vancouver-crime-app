@@ -39,12 +39,13 @@ def load_data():
     # boto3 reads AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_DEFAULT_REGION from environment variables
     s3 = boto3.client("s3")
     response = s3.get_object(Bucket=BUCKET_NAME, Key=FILE_KEY)
-    df = pd.read_csv(response["Body"], parse_dates=["DATE"])
-    df["YEAR"] = df["DATE"].dt.year
+# Only the columns the charts use, with compact types: keeps the app under Render's 512 MB free limit
+    df = pd.read_csv(response["Body"], usecols=["DATE", "HOUR", "TYPE_SHORT", "NEIGHBOURHOOD"],
+                     parse_dates=["DATE"], dtype={"TYPE_SHORT": "category", "NEIGHBOURHOOD": "category",
+                                                  "HOUR": "float32"})
+    df["YEAR"] = df["DATE"].dt.year.astype("int16")
     df["MONTH"] = df["DATE"].dt.to_period("M").dt.to_timestamp()
-    df["WEEKDAY"] = df["DATE"].dt.day_name()
-    df["PERIOD"] = pd.cut(df["YEAR"], bins=[2017, 2019, 2021, 2025],
-                          labels=["Before COVID", "During COVID", "After COVID"])
+    df["WEEKDAY"] = df["DATE"].dt.day_name().astype("category")
     return df
 
 
@@ -358,7 +359,7 @@ with chart_area:
     source_col, download_col = st.columns([3, 1])
     source_col.markdown('<p class="source"><b>Data source:</b> Vancouver Police Department Open Data (GeoDASH), '
                         '2018–2025 · locations offset by VPD to protect privacy.</p>', unsafe_allow_html=True)
-    download_col.download_button("⬇ Download", df_filtered.to_csv(index=False), "vancouver_crime_selection.csv",
+    download_col.download_button("⬇ Download", lambda: df_filtered.to_csv(index=False), "vancouver_crime_selection.csv",
                                  "text/csv", width="stretch")
 
 # ---------- Takeaway ----------

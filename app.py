@@ -1,3 +1,4 @@
+import io
 import json
 
 import boto3
@@ -82,6 +83,14 @@ def clean_axes(ax):
     ax.yaxis.grid(True, color="#EEEEEE", linestyle="--")
     ax.set_axisbelow(True)
     ax.tick_params(labelsize=10, length=0)
+
+
+def show_chart(fig):
+    """Save the matplotlib figure as a PNG (120 dpi: sharp but fast) and show it at full card width."""
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    st.image(buf, width="stretch")
 
 
 def resolve_selection(previous, ticked, all_places):
@@ -228,8 +237,7 @@ with chart_area:
             ax.set_xticklabels([t.year for t in ticks])
             ax.set_ylabel("")
             clean_axes(ax)
-            st.pyplot(fig, dpi=120)
-            plt.close(fig)
+            show_chart(fig)
             if lo <= hi:                                                   # average per month inside the band
                 averages = [f"{name.replace(' (all neighbourhoods)', '')}: "
                             f"{s[(s.index.year >= lo) & (s.index.year <= hi)].mean():,.0f}"
@@ -265,8 +273,7 @@ with chart_area:
             ax.spines[["top", "right", "bottom"]].set_visible(False)
             ax.set_xticks([])
             ax.tick_params(labelsize=9.5, length=0)
-            st.pyplot(fig, dpi=120)
-            plt.close(fig)
+            show_chart(fig)
             if highlight:
                 st.caption("Coloured bars: your selected neighbourhoods, same colours as the line chart.")
 
@@ -288,8 +295,7 @@ with chart_area:
             ax.set_xlabel("Hour of day (0 = midnight)")
             ax.set_ylabel("")
             ax.tick_params(labelsize=9.5, length=0)
-            st.pyplot(fig, dpi=120)
-            plt.close(fig)
+            show_chart(fig)
             st.caption("The midnight column is likely inflated: incidents without an exact time tend to be "
                        "recorded at 00:00. Offences against a person have no time in the source data.")
 

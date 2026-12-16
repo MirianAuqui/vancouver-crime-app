@@ -162,7 +162,7 @@ with panel_col:
         disabled=["Neighbourhood", "Incidents"],
         column_config={"Show": st.column_config.CheckboxColumn("", width=30),
                        "Neighbourhood": st.column_config.TextColumn(width="medium"),
-                       "Incidents": st.column_config.NumberColumn(format="%d", width=70)})
+                       "Incidents": st.column_config.NumberColumn("Total", format="%d", width=70)})
     ticked = edited.loc[edited["Show"], "Neighbourhood"].tolist()
     selected = resolve_selection(previous, ticked, all_places)
     st.session_state["selected"] = selected
@@ -198,11 +198,13 @@ with chart_area:
         lo, hi = max(p_start, years[0]), min(p_end, years[1])           # part of the period inside the slider
         span = f"{lo}" if lo == hi else f"{lo}–{hi}"
 
+        all_months = pd.date_range(f"{years[0]}-01-01", f"{years[1]}-12-01", freq="MS")   # months with 0 incidents count too
         lines = {}
         if CITY in selected:
-            lines[CITY] = in_years.groupby("MONTH").size()
+            lines[CITY] = in_years.groupby("MONTH").size().reindex(all_months, fill_value=0)
         for place in places:
-            lines[place] = in_years[in_years["NEIGHBOURHOOD"] == place].groupby("MONTH").size()
+            lines[place] = (in_years[in_years["NEIGHBOURHOOD"] == place].groupby("MONTH").size()
+                            .reindex(all_months, fill_value=0))
 
         if not lines:
             st.info("Select at least one neighbourhood (or the city total) in the panel on the right.")
@@ -211,7 +213,7 @@ with chart_area:
                 st.warning(f"Showing the first {len(QUALITATIVE)} selections to keep the chart readable.")
             shown = dict(list(lines.items())[:len(QUALITATIVE)])
             fig, ax = plt.subplots(figsize=(10, 4.6))
-            top = max(s.max() for s in shown.values() if not s.empty) if any(not s.empty for s in shown.values()) else 1
+            top = max([s.max() for s in shown.values()] + [1])             # at least 1, so the axis never collapses
             if lo <= hi:                                                   # moving band for the chosen period
                 band_start, band_end = pd.Timestamp(f"{lo}-01-01"), pd.Timestamp(f"{hi}-12-31")
                 ax.axvspan(band_start, band_end, color=BAND, zorder=0)
@@ -239,9 +241,10 @@ with chart_area:
             clean_axes(ax)
             show_chart(fig)
             if lo <= hi:                                                   # average per month inside the band
-                averages = [f"{name.replace(' (all neighbourhoods)', '')}: "
-                            f"{s[(s.index.year >= lo) & (s.index.year <= hi)].mean():,.0f}"
-                            for name, s in shown.items() if not s.empty]
+                means = {name.replace(" (all neighbourhoods)", ""): s[(s.index.year >= lo) & (s.index.year <= hi)].mean()
+                         for name, s in shown.items()}
+                decimals = 0 if max(means.values()) >= 10 else (1 if max(means.values()) >= 1 else 2)
+                averages = [f"{name}: {mean:,.{decimals}f}" for name, mean in means.items()]
                 st.caption(f"Average incidents per month, {period.lower()} ({span}) — " + " · ".join(averages))
             else:
                 st.caption(f"{period} ({p_start}–{p_end}) is outside the selected years.")
@@ -251,7 +254,7 @@ with chart_area:
     elif view == "📊 Bar":
         compare = st.segmented_control("Compare", ["Neighbourhoods", "Crime types"], default="Neighbourhoods",
                                        label_visibility="collapsed") or "Neighbourhoods"
-        n_months = max(in_years["MONTH"].nunique(), 1)
+        n_months = (years[1] - years[0] + 1) * 12                      # all months in the range, not only months with incidents
         if compare == "Neighbourhoods":
             st.markdown(f"### Average incidents per month by neighbourhood, {crime.lower()}")
             values = (in_years[in_years["NEIGHBOURHOOD"] != "Unknown"].groupby("NEIGHBOURHOOD").size() / n_months)
@@ -268,7 +271,8 @@ with chart_area:
             fig, ax = plt.subplots(figsize=(10, 0.32 * len(values) + 0.8))
             colors = [highlight.get(name, QUALITATIVE[0] if not highlight else LIGHT_GREY) for name in values.index]
             bars = ax.barh(values.index, values.values, color=colors, height=0.7)
-            ax.bar_label(bars, labels=[f"{v:,.0f}" for v in values.values], padding=3, color=TEXT, fontsize=9.5)
+            decimals = 0 if values.max() >= 10 else (1 if values.max() >= 1 else 2)   # small averages need decimals
+            ax.bar_label(bars, labels=[f"{v:,.{decimals}f}" for v in values.values], padding=3, color=TEXT, fontsize=9.5)
             ax.set_xlim(0, values.max() * 1.12)                          # bars start at zero
             ax.spines[["top", "right", "bottom"]].set_visible(False)
             ax.set_xticks([])

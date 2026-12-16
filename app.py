@@ -177,11 +177,11 @@ with chart_col:
     years = st.slider("Years", 2018, 2025, value=years, key="years", label_visibility="collapsed")
 
 with chart_area:
-    tab_line, tab_bar, tab_heat, tab_map = st.tabs(
-        ["📈 Line", "📊 Bar", "🕒 Hour × Day", "🗺️ Map"])
+    view = st.segmented_control("Chart", ["📈 Line", "📊 Bar", "🕒 Hour × Day", "🗺️ Map"], default="📈 Line",
+                                key="view", label_visibility="collapsed") or "📈 Line"
 
     # 1. Trend over time: one line per selected entity, labelled at the end (OWID style)
-    with tab_line:
+    if view == "📈 Line":
         period = st.segmented_control("Highlight period", list(PERIODS), default="During COVID",
                                       label_visibility="collapsed") or "During COVID"
         st.markdown(f"### Incidents per month, {crime.lower()} · {years[0]}–{years[1]}")
@@ -228,7 +228,7 @@ with chart_area:
             ax.set_xticklabels([t.year for t in ticks])
             ax.set_ylabel("")
             clean_axes(ax)
-            st.pyplot(fig)
+            st.pyplot(fig, dpi=120)
             plt.close(fig)
             if lo <= hi:                                                   # average per month inside the band
                 averages = [f"{name.replace(' (all neighbourhoods)', '')}: "
@@ -240,7 +240,7 @@ with chart_area:
 
 
     # 2. Amounts / comparison: ranked bars, selected neighbourhoods highlighted
-    with tab_bar:
+    elif view == "📊 Bar":
         compare = st.segmented_control("Compare", ["Neighbourhoods", "Crime types"], default="Neighbourhoods",
                                        label_visibility="collapsed") or "Neighbourhoods"
         n_months = max(in_years["MONTH"].nunique(), 1)
@@ -265,13 +265,13 @@ with chart_area:
             ax.spines[["top", "right", "bottom"]].set_visible(False)
             ax.set_xticks([])
             ax.tick_params(labelsize=9.5, length=0)
-            st.pyplot(fig)
+            st.pyplot(fig, dpi=120)
             plt.close(fig)
             if highlight:
                 st.caption("Coloured bars: your selected neighbourhoods, same colours as the line chart.")
 
     # 3. Distribution: hour × weekday heatmap (sequential palette)
-    with tab_heat:
+    elif view == "🕒 Hour × Day":
         st.markdown(f"### When incidents happen, {crime.lower()} · {scope}")
         timed = df_filtered.dropna(subset=["HOUR"])
         if timed.empty:
@@ -288,13 +288,13 @@ with chart_area:
             ax.set_xlabel("Hour of day (0 = midnight)")
             ax.set_ylabel("")
             ax.tick_params(labelsize=9.5, length=0)
-            st.pyplot(fig)
+            st.pyplot(fig, dpi=120)
             plt.close(fig)
             st.caption("The midnight column is likely inflated: incidents without an exact time tend to be "
                        "recorded at 00:00. Offences against a person have no time in the source data.")
 
     # 4. Geographic: % change by neighbourhood, first vs last year of the slider (hover = tooltip + highlight)
-    with tab_map:
+    elif view == "🗺️ Map":
         first, last = years
         st.markdown(f"### Change in incidents, {first} → {last}, {crime.lower()}")
         if neighbourhoods_geo is None:
